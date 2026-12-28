@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fil">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ciriaco Apartment</title>
+<style>
+:root{--g:#1d5a4c;--d:#133c36;--bg:#f4f7f6;--c:#fff;--t:#14211e;--m:#5d6b67;--l:#d8e2df}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--d);color:#fff;padding:28px 24px;border-radius:0 0 24px 24px}h1{margin:0 0 4px;font-size:28px}header p{margin:0;opacity:.85}
+main{max-width:520px;margin:auto;padding:16px}section{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:18px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:20px}input{width:100%;padding:13px;margin:5px 0;border:1px solid var(--l);border-radius:12px;font:inherit}
+button{background:var(--g);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:600 15px system-ui;margin:6px 6px 0 0}
+button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);padding:12px 0}.m{color:var(--m);font-size:14px}
+.ok{color:#17794a;font-weight:700}.no{color:#b3372b;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>Ciriaco Apartment</h1><p>Renta ₱2,500 bawat tao, due tuwing ika-26</p></header>
+<main id="app"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1) I-paste dito ang Firebase config mo
+const CONFIG={apiKey:"AIzaSyAhsudEtGF3X_a_FXRocWRZxgOAYE3MUGY",authDomain:"ciriaco-apartment-74cf6.firebaseapp.com",projectId:"ciriaco-apartment-74cf6",appId:"1:1077638345431:web:3c46aaeee58db68dd6f692"};
+// 2) Admin email. Dapat pareho sa firestore.rules
+const ADMIN="batmane700@gmail.com", RENT=2500;
+
+firebase.initializeApp(CONFIG);
+const auth=firebase.auth(), db=firebase.firestore();
+let me;
+const $=id=>document.getElementById(id), app=$("app");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const now=new Date(), MONTH=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+const norm=v=>{v=v.trim().toLowerCase();return /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(v)?v:null};
+
+const store={
+ async get(c,id){return (await db.collection(c).doc(id).get()).data()},
+ async set(c,id,v){await db.collection(c).doc(id).set(v)},
+ async del(c,id){await db.collection(c).doc(id).delete()},
+ async list(c,email){let q=db.collection(c);if(email)q=q.where("email","==",email);return (await q.get()).docs.map(d=>d.data()).filter(x=>x.email)}
+};
+async function run(f){try{await f()}catch(e){alert("Hindi natuloy: "+e.message)}}
+
+function login(){
+ app.innerHTML=`<section><h2>Mag-login</h2>
+ <input id="em" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+ <input id="pw" type="password" placeholder="Password (6 o higit pa)" aria-label="Password">
+ <button id="in">Mag-login</button><button class="s" id="up">Gumawa ng account</button><button class="s" id="rs">Nakalimutan ang password</button></section>`;
+ const cred=()=>{const e=norm($("em").value),p=$("pw").value;if(!e||p.length<6)throw new Error("Ilagay ang tamang email at password (6 o higit pa).");return [e,p]};
+ $("in").onclick=()=>run(()=>auth.signInWithEmailAndPassword(...cred()));
+ $("up").onclick=()=>run(async()=>{const r=await auth.createUserWithEmailAndPassword(...cred());await r.user.sendEmailVerification()});
+ $("rs").onclick=()=>run(async()=>{const e=norm($("em").value);if(!e)throw new Error("Ilagay muna ang email.");
+  await auth.sendPasswordResetEmail(e);alert("Kung may account ang email na ito, may darating na reset link.")});
+}
+function verify(u){
+ app.innerHTML=`<section><h2>I-verify ang email</h2><p>Buksan ang link na ipinadala sa ${esc(u.email)}. Tingnan din ang Spam.</p>
+ <button id="done">Na-verify ko na</button><button class="s" id="again">Ipadala ulit</button><button class="s" id="out">Mag-logout</button></section>`;
+ $("done").onclick=()=>run(async()=>{await u.reload();if(!auth.currentUser.emailVerified)return alert("Hindi pa na-verify.");
+  await auth.currentUser.getIdToken(true);me=auth.currentUser.email;await home()});
+ $("again").onclick=()=>run(async()=>{await u.sendEmailVerification();alert("Naipadala ulit.")});
+ bindOut();
+}
+const out=`<button class="s" id="out">Mag-logout</button>`;
+function bindOut(){$("out").onclick=()=>auth.signOut()}
+const status=paid=>paid?`<span class="ok">Bayad na</span>`:`<span class="no">${now.getDate()>26?"Overdue":"Hindi pa bayad"}</span>`;
+
+async function home(){
+ if(me===ADMIN)return admin();
+ const t=await store.get("tenants",me);
+ if(!t){app.innerHTML=`<section><h2>Wala ka pa sa tenant list</h2><p>Ipadagdag sa admin ang email mo.</p>${out}</section>`;return bindOut()}
+ const pays=(await store.list("payments",me)).sort((a,b)=>b.month.localeCompare(a.month));
+ app.innerHTML=`<section><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
+ <p>Ngayong ${MONTH}: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p></section>
+ <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}</div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
+ bindOut();
+}
+
+async function admin(month=MONTH){
+ const ts=await store.list("tenants"), paid=new Set((await store.list("payments")).filter(p=>p.month===month).map(p=>p.email));
+ const n=ts.filter(t=>paid.has(t.email)).length;
+ app.innerHTML=`<section><h2>Admin dashboard</h2><input id="mo" type="month" value="${month}" aria-label="Buwan">
+ <p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b><br>Kulang pa: <b>₱${((ts.length-n)*RENT).toLocaleString()}</b></p></section>
+ <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="rm" placeholder="Kuwarto"><input id="tp" type="email" placeholder="Email ng tenant"><button id="add">Idagdag</button></section>
+ <section><h2>Mga tenant (${ts.length})</h2>${ts.map(t=>`<div class="row"><b>${esc(t.name)}</b>, kuwarto ${esc(t.room)}<div class="m">${esc(t.email)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`}<br>
+ <button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`).join("")||"<p class='m'>Magdagdag ng unang tenant sa itaas.</p>"}${out}</section>`;
+ bindOut();
+ $("mo").onchange=e=>run(()=>admin(e.target.value||MONTH));
+ $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
+  if(!p||!name)return alert("Kailangan ang pangalan at tamang email.");
+  await store.set("tenants",p,{email:p,name,room:$("rm").value.trim()});await admin(month)});
+ app.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>run(async()=>{const p=b.dataset.pay,id=p+"_"+month;
+  paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT});await admin(month)}));
+ app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
+}
+auth.onAuthStateChanged(u=>{if(!u){me=null;return login()}if(!u.emailVerified)return verify(u);me=u.email;run(home)});
+</script>
+</body></html>
