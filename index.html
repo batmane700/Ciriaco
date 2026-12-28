@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fil">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ciriaco Apartment</title>
+<style>
+:root{--g:#1d5a4c;--d:#133c36;--bg:#f4f7f6;--c:#fff;--t:#14211e;--m:#5d6b67;--l:#d8e2df}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--d);color:#fff;padding:28px 24px;border-radius:0 0 24px 24px}h1{margin:0 0 4px;font-size:28px}header p{margin:0;opacity:.85}
+main{max-width:520px;margin:auto;padding:16px}section{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:18px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:20px}input{width:100%;padding:13px;margin:5px 0;border:1px solid var(--l);border-radius:12px;font:inherit}
+button{background:var(--g);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:600 15px system-ui;margin:6px 6px 0 0}
+button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);padding:12px 0}.m{color:var(--m);font-size:14px}
+.ok{color:#17794a;font-weight:700}.no{color:#b3372b;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>Ciriaco Apartment</h1><p>Renta ₱2,500 bawat tao, due tuwing ika-26</p></header>
+<main id="app"></main><div id="cap"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1) I-paste dito ang Firebase config mo
+const CONFIG={apiKey:"AIzaSyAhsudEtGF3X_a_FXRocWRZxgOAYE3MUGY",authDomain:"ciriaco-apartment-74cf6.firebaseapp.com",projectId:"ciriaco-apartment-74cf6",appId:"1:1077638345431:web:3c46aaeee58db68dd6f692"};
+// 2) Admin number (+63 format). Palitan din sa firestore.rules
+const ADMIN="+639178048231", RENT=2500;
+
+const DEMO=!CONFIG.apiKey, mem={tenants:{},payments:{}};
+let db,auth,confirmation,verifier,me;
+if(!DEMO){firebase.initializeApp(CONFIG);auth=firebase.auth();db=firebase.firestore()}
+const $=id=>document.getElementById(id), app=$("app");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const now=new Date(), MONTH=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+const norm=n=>{n=n.replace(/[^\d+]/g,"");return /^09\d{9}$/.test(n)?"+63"+n.slice(1):/^\+639\d{9}$/.test(n)?n:null};
+
+const store={
+ async get(c,id){if(DEMO)return mem[c][id];return (await db.collection(c).doc(id).get()).data()},
+ async set(c,id,v){if(DEMO)mem[c][id]=v;else await db.collection(c).doc(id).set(v)},
+ async del(c,id){if(DEMO)delete mem[c][id];else await db.collection(c).doc(id).delete()},
+ async list(c,phone){if(DEMO)return Object.values(mem[c]).filter(x=>!phone||x.phone===phone);
+  let q=db.collection(c);if(phone)q=q.where("phone","==",phone);return (await q.get()).docs.map(d=>d.data())}
+};
+async function run(f){try{await f()}catch(e){alert("Hindi natuloy: "+e.message)}}
+
+function login(){
+ app.innerHTML=`<section><h2>Mag-login gamit ang cellphone</h2>
+ ${DEMO?`<p class="m">Demo mode: walang SMS. Admin: 09178048231. Nawawala ang data kapag ni-refresh.</p>`:""}
+ <input id="ph" type="tel" placeholder="09xxxxxxxxx" aria-label="Cellphone number">
+ <button id="send">Ipadala ang OTP</button></section>`;
+ $("send").onclick=()=>run(async()=>{
+  const p=norm($("ph").value);if(!p)return alert("Ilagay ang tamang number (09xxxxxxxxx).");
+  if(DEMO){me=p;return home()}
+  verifier=verifier||new firebase.auth.RecaptchaVerifier("cap",{size:"invisible"});
+  confirmation=await auth.signInWithPhoneNumber(p,verifier);
+  app.innerHTML=`<section><h2>Ilagay ang OTP</h2><input id="code" inputmode="numeric" maxlength="6" aria-label="OTP"><button id="ver">I-verify</button></section>`;
+  $("ver").onclick=()=>run(()=>confirmation.confirm($("code").value.trim()));
+ });
+}
+const out=`<button class="s" id="out">Mag-logout</button>`;
+function bindOut(){$("out").onclick=()=>{me=null;DEMO?login():auth.signOut()}}
+const status=paid=>paid?`<span class="ok">Bayad na</span>`:`<span class="no">${now.getDate()>26?"Overdue":"Hindi pa bayad"}</span>`;
+
+async function home(){
+ if(me===ADMIN)return admin();
+ const t=await store.get("tenants",me);
+ if(!t){app.innerHTML=`<section><h2>Wala ka pa sa tenant list</h2><p>Ipadagdag sa admin ang number mo.</p>${out}</section>`;return bindOut()}
+ const pays=(await store.list("payments",me)).sort((a,b)=>b.month.localeCompare(a.month));
+ app.innerHTML=`<section><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
+ <p>Ngayong ${MONTH}: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p></section>
+ <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}</div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
+ bindOut();
+}
+
+async function admin(month=MONTH){
+ const ts=await store.list("tenants"), paid=new Set((await store.list("payments")).filter(p=>p.month===month).map(p=>p.phone));
+ const n=ts.filter(t=>paid.has(t.phone)).length;
+ app.innerHTML=`<section><h2>Admin dashboard</h2><input id="mo" type="month" value="${month}" aria-label="Buwan">
+ <p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b><br>Kulang pa: <b>₱${((ts.length-n)*RENT).toLocaleString()}</b></p></section>
+ <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="rm" placeholder="Kuwarto"><input id="tp" type="tel" placeholder="09xxxxxxxxx"><button id="add">Idagdag</button></section>
+ <section><h2>Mga tenant (${ts.length})</h2>${ts.map(t=>`<div class="row"><b>${esc(t.name)}</b>, kuwarto ${esc(t.room)}<div class="m">${esc(t.phone)}</div>${paid.has(t.phone)?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`}<br>
+ <button data-pay="${t.phone}">${paid.has(t.phone)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${t.phone}">Alisin</button></div>`).join("")||"<p class='m'>Magdagdag ng unang tenant sa itaas.</p>"}${out}</section>`;
+ bindOut();
+ $("mo").onchange=e=>run(()=>admin(e.target.value||MONTH));
+ $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
+  if(!p||!name)return alert("Kailangan ang pangalan at tamang number.");
+  await store.set("tenants",p,{phone:p,name,room:$("rm").value.trim()});await admin(month)});
+ app.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>run(async()=>{const p=b.dataset.pay,id=p+"_"+month;
+  paid.has(p)?await store.del("payments",id):await store.set("payments",id,{phone:p,month,amount:RENT});await admin(month)}));
+ app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
+}
+if(DEMO)login();else auth.onAuthStateChanged(u=>{if(u){me=u.phoneNumber;run(home)}else login()});
+</script>
+</body></html>
