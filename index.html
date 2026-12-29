@@ -12,6 +12,8 @@ h2{margin:0 0 10px;font-size:20px}input{width:100%;padding:13px;margin:5px 0;bor
 button{background:var(--g);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:600 15px system-ui;margin:6px 6px 0 0}
 button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);padding:12px 0}.m{color:var(--m);font-size:14px}
 .ok{color:#17794a;font-weight:700}.no{color:#b3372b;font-weight:700}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats div{background:var(--bg);border-radius:12px;padding:12px;font-size:13px}.stats b{display:block;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.unit{background:var(--c);color:var(--t);border:1px solid var(--l);margin:0;padding:12px 4px}.unit span,.unit em{display:block;font-size:12px;font-style:normal;margin-top:6px}.unit em{background:var(--l);border-radius:20px;padding:3px}
 </style>
 </head>
 <body>
@@ -76,19 +78,38 @@ async function home(){
  bindOut();
 }
 
+const CAP=u=>u<=7?4:6, UNITS=[...Array(15)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
+let filter="all", unit=0;
 async function admin(month=MONTH){
  const ts=await store.list("tenants"), paid=new Set((await store.list("payments")).filter(p=>p.month===month).map(p=>p.email));
- const n=ts.filter(t=>paid.has(t.email)).length;
- app.innerHTML=`<section><h2>Admin dashboard</h2><input id="mo" type="month" value="${month}" aria-label="Buwan">
- <p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b><br>Kulang pa: <b>₱${((ts.length-n)*RENT).toLocaleString()}</b></p></section>
- <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="rm" placeholder="Kuwarto"><input id="tp" type="email" placeholder="Email ng tenant"><button id="add">Idagdag</button></section>
- <section><h2>Mga tenant (${ts.length})</h2>${ts.map(t=>`<div class="row"><b>${esc(t.name)}</b>, kuwarto ${esc(t.room)}<div class="m">${esc(t.email)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`}<br>
- <button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`).join("")||"<p class='m'>Magdagdag ng unang tenant sa itaas.</p>"}${out}</section>`;
- bindOut();
+ const n=ts.filter(t=>paid.has(t.email)).length, of=u=>ts.filter(t=>Number(t.room)===u);
+ const done=u=>of(u).length>0&&of(u).every(t=>paid.has(t.email));
+ const label=u=>{const l=of(u);return !l.length?"Not recorded":done(u)&&l.length>=CAP(u)?"Paid":l.filter(t=>paid.has(t.email)).length+"/"+l.length+" bayad"};
+ const person=t=>`<div class="row"><b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`}<br>
+ <button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
+ const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
+ <div>Total Units<b>15</b></div><div>Maximum Tenants<b>76</b></div><div>Expected Monthly Rent<b>₱${(76*RENT).toLocaleString()}</b></div><div>Due Date<b>26th</b></div></div>
+ <p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b> (${n} tao)</p></section>`;
+ if(unit){
+  const l=of(unit);
+  app.innerHTML=`<button class="s" id="back">← Lahat ng unit</button><section><h2>Unit ${pad(unit)} (${l.length}/${CAP(unit)})</h2><input id="mo" type="month" value="${month}" aria-label="Buwan">${l.map(person).join("")||"<p class='m'>Wala pang nakalista.</p>"}</section>
+  <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="tp" type="email" placeholder="Email ng tenant"><button id="add">Idagdag</button></section>`;
+  $("back").onclick=()=>{unit=0;run(()=>admin(month))};
+  $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
+   if(!p||!name)return alert("Kailangan ang pangalan at tamang email.");
+   if(ts.some(t=>t.email===p))return alert("Nakalista na ang email na ito.");
+   if(l.length>=CAP(unit))return alert("Puno na ang unit na ito.");
+   await store.set("tenants",p,{email:p,name,room:String(unit)});await admin(month)});
+ }else{
+  const show=UNITS.filter(u=>filter==="all"||(filter==="paid")===done(u)), lost=ts.filter(t=>!UNITS.includes(Number(t.room)));
+  app.innerHTML=top+`<section><h2>Unit Payment Status</h2>${[["all","All 15"],["paid","Paid"],["unpaid","Unpaid"]].map(([k,v])=>`<button class="${filter===k?"":"s"}" data-f="${k}">${v}</button>`).join("")}
+  <div class="grid">${show.map(u=>`<button class="unit" data-u="${u}"><b>Unit ${pad(u)}</b><span>${CAP(u)} occupants</span><em>${label(u)}</em></button>`).join("")}</div></section>
+  ${lost.length?`<section><h2>Walang unit</h2>${lost.map(person).join("")}</section>`:""}${out}`;
+  bindOut();
+  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;run(()=>admin(month))});
+  app.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{unit=Number(b.dataset.u);run(()=>admin(month))});
+ }
  $("mo").onchange=e=>run(()=>admin(e.target.value||MONTH));
- $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
-  if(!p||!name)return alert("Kailangan ang pangalan at tamang email.");
-  await store.set("tenants",p,{email:p,name,room:$("rm").value.trim()});await admin(month)});
  app.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>run(async()=>{const p=b.dataset.pay,id=p+"_"+month;
   paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT});await admin(month)}));
  app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
