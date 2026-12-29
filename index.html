@@ -18,7 +18,7 @@ button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);p
 </style>
 </head>
 <body>
-<header><h1>Ciriaco Apartment</h1><p>Renta ₱2,500 bawat tao, singil tuwing ika-26, bayaran hanggang ika-25</p></header>
+<header><h1>Ciriaco Apartment</h1></header>
 <main id="app"></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -90,7 +90,7 @@ async function home(){
  const refs=await store.list("refs",me), due=owed(t,pays);
  if(!pays.some(p=>p.month===MONTH))due.push(MONTH);
  const waiting=refs.filter(r=>r.status==="pending"&&due.includes(r.month)), send=due.filter(m=>!waiting.some(r=>r.month===m)), bad=refs.find(r=>r.status==="rejected"&&send.includes(r.month));
- const gcash=!due.length?"":`<section><h2>Magbayad sa GCash</h2>${waiting.length?`<p><b>For verification:</b> ${waiting.map(r=>esc(r.month)).join(", ")}. Hintaying i-confirm ng admin.</p>`:""}${send.length?`<label class="m">Magkano ang babayaran mo? (pinakalumang utang muna)<select id="cnt">${send.map((_,i)=>`<option value="${i+1}" ${i+1===send.length?"selected":""}>₱${((i+1)*RENT).toLocaleString()} (${send.slice(0,i+1).join(", ")})</option>`).join("")}</select></label><p>Ipadala sa<br><b>${GCASH}</b> (${GNAME})</p>${bad?`<p class="no">Hindi na-confirm ang Ref ${esc(bad.ref)}. Tingnan at ipadala ulit.</p>`:""}<label class="m">Petsa ng bayad<input id="pdate" type="date" value="${TODAY}" max="${TODAY}"></label><input id="ref" inputmode="numeric" placeholder="GCash reference number" aria-label="Reference number"><button id="pay">Ipadala sa admin</button>`:""}</section>`;
+ const gcash=!due.length?"":`<section><h2>Magbayad sa GCash</h2>${waiting.length?`<p><b>For verification:</b> ${waiting.map(r=>esc(r.month)).join(", ")}. Hintaying i-confirm ng admin.</p>`:""}${send.length?`<label class="m">Magkano ang babayaran mo? (pinakalumang utang muna)<select id="cnt">${send.map((_,i)=>`<option value="${i+1}" ${i+1===send.length?"selected":""}>₱${((i+1)*RENT).toLocaleString()} (${send.slice(0,i+1).join(", ")})</option>`).join("")}</select></label><p>Ipadala sa<br><b>${GNAME}</b></p><button class="s" type="button" data-copy="${GCASH}">📋 ${GCASH} (kopyahin at buksan ang GCash)</button>${bad?`<p class="no">Hindi na-confirm ang Ref ${esc(bad.ref)}. Tingnan at ipadala ulit.</p>`:""}<label class="m">Petsa ng bayad<input id="pdate" type="date" value="${TODAY}" max="${TODAY}"></label><input id="ref" inputmode="numeric" placeholder="GCash reference number" aria-label="Reference number"><button id="pay">Ipadala sa admin</button>`:""}</section>`;
  app.innerHTML=`<section><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
  <p class="m">Singil: ${range(MONTH)}</p><p>Ngayong singil: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p>${debt(t,pays)}</section>${gcash}
  <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}<div class="m">Binayaran: ${fmt(p.date)}</div></div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
@@ -146,6 +146,8 @@ async function admin(month=MONTH){
   paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT,date:$("pd")?$("pd").value||TODAY:TODAY});await admin(month)}));
  app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
 }
+app.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;
+ navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent="Nakopya na! Kung hindi bumukas ang GCash, buksan ito at i-paste.";location.href="gcash://"}).catch(()=>alert("Kopyahin: "+b.dataset.copy))});
 auth.onAuthStateChanged(u=>{if(!u){me=null;return login()}if(!u.emailVerified)return verify(u);me=u.email;run(home)});
 </script>
 </body></html>
