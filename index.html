@@ -72,6 +72,8 @@ function debt(t,pays){
   if(!got.has(k))list.push(k);if(++m>12){m=1;y++}}
  return list.length?`<p class="no">Utang: ₱${(list.length*RENT).toLocaleString()} (${list.join(", ")})</p>`:`<p class="ok">Walang lampas na utang</p>`;
 }
+const TODAY=MONTH+"-"+String(now.getDate()).padStart(2,"0");
+const fmt=d=>d?esc(new Date(d+"T00:00").toLocaleDateString("en-PH",{month:"long",day:"numeric",year:"numeric"})):"walang petsa";
 const status=paid=>paid?`<span class="ok">Bayad na</span>`:`<span class="no">${now.getDate()>26?"Overdue":"Hindi pa bayad"}</span>`;
 
 async function home(){
@@ -80,14 +82,14 @@ async function home(){
  if(!t){app.innerHTML=`<section><h2>Wala ka pa sa tenant list</h2><p>Ipadagdag sa admin ang email mo.</p>${out}</section>`;return bindOut()}
  const pays=(await store.list("payments",me)).sort((a,b)=>b.month.localeCompare(a.month));
  const mine=(await store.list("refs",me)).find(r=>r.month===MONTH), isPaid=pays.some(p=>p.month===MONTH), waiting=!isPaid&&mine&&mine.status==="pending";
- const gcash=isPaid?"":`<section><h2>Magbayad sa GCash</h2><p>Magpadala ng <b>₱${RENT.toLocaleString()}</b> sa<br><b>${GCASH}</b> (${GNAME})</p>${waiting?`<p><b>For verification</b><br>Ref: ${esc(mine.ref)}. Hintaying i-confirm ng admin.</p>`:`${mine?`<p class="no">Hindi na-confirm ang Ref ${esc(mine.ref)}. Tingnan at ipadala ulit.</p>`:""}<input id="ref" inputmode="numeric" placeholder="GCash reference number" aria-label="Reference number"><button id="pay">Ipadala sa admin</button>`}</section>`;
+ const gcash=isPaid?"":`<section><h2>Magbayad sa GCash</h2><p>Magpadala ng <b>₱${RENT.toLocaleString()}</b> sa<br><b>${GCASH}</b> (${GNAME})</p>${waiting?`<p><b>For verification</b><br>Ref: ${esc(mine.ref)}. Hintaying i-confirm ng admin.</p>`:`${mine?`<p class="no">Hindi na-confirm ang Ref ${esc(mine.ref)}. Tingnan at ipadala ulit.</p>`:""}<label class="m">Petsa ng bayad<input id="pdate" type="date" value="${TODAY}" max="${TODAY}"></label><input id="ref" inputmode="numeric" placeholder="GCash reference number" aria-label="Reference number"><button id="pay">Ipadala sa admin</button>`}</section>`;
  app.innerHTML=`<section><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
  <p>Ngayong ${MONTH}: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p>${debt(t,pays)}</section>${gcash}
- <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}</div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
+ <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}<div class="m">Binayaran: ${fmt(p.date)}</div></div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
  bindOut();
  if($("pay"))$("pay").onclick=()=>run(async()=>{const ref=$("ref").value.replace(/\s/g,"");
   if(!/^\d{8,20}$/.test(ref))return alert("Ilagay ang tamang reference number.");
-  await store.set("refs",me+"_"+MONTH,{email:me,month:MONTH,ref,amount:RENT,status:"pending"});await home()});
+  await store.set("refs",me+"_"+MONTH,{email:me,month:MONTH,ref,date:$("pdate").value||TODAY,amount:RENT,status:"pending"});await home()});
 }
 
 const CAP=u=>u<=7?4:6, UNITS=[...Array(15)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
@@ -97,18 +99,18 @@ async function admin(month=MONTH){
  const ts=await store.list("tenants"), paid=new Set((await store.list("payments")).filter(p=>p.month===month).map(p=>p.email));
  const all=await store.list("payments"), used=new Set(all.map(p=>p.ref).filter(Boolean)), has=new Set(all.map(p=>p.email+"_"+p.month));
  const pend=(await store.list("refs")).filter(r=>r.status==="pending"&&!has.has(r.email+"_"+r.month));
- const queue=pend.length?`<section><h2>For verification (${pend.length})</h2>${pend.map((r,i)=>{const t=ts.find(x=>x.email===r.email)||{name:r.email,room:"?"};return `<div class="row"><b>${esc(t.name)}</b>, Unit ${esc(t.room)}<div>${esc(r.month)}: ₱${Number(r.amount).toLocaleString()}<br>Ref: <b>${esc(r.ref)}</b></div>${used.has(r.ref)||pend.filter(x=>x.ref===r.ref).length>1?`<div class="no">Babala: nagamit na ang ref na ito</div>`:""}<button data-ok="${i}">Confirm</button><button class="s" data-no="${i}">Reject</button></div>`}).join("")}</section>`:"";
+ const queue=pend.length?`<section><h2>For verification (${pend.length})</h2>${pend.map((r,i)=>{const t=ts.find(x=>x.email===r.email)||{name:r.email,room:"?"};return `<div class="row"><b>${esc(t.name)}</b>, Unit ${esc(t.room)}<div>${esc(r.month)}: ₱${Number(r.amount).toLocaleString()}<br>Petsa: ${fmt(r.date)}<br>Ref: <b>${esc(r.ref)}</b></div>${used.has(r.ref)||pend.filter(x=>x.ref===r.ref).length>1?`<div class="no">Babala: nagamit na ang ref na ito</div>`:""}<button data-ok="${i}">Confirm</button><button class="s" data-no="${i}">Reject</button></div>`}).join("")}</section>`:"";
  const n=ts.filter(t=>paid.has(t.email)).length, of=u=>ts.filter(t=>Number(t.room)===u);
  const done=u=>of(u).length>0&&of(u).every(t=>paid.has(t.email));
  const label=u=>{const l=of(u);return !l.length?"Not recorded":done(u)&&l.length>=CAP(u)?"Paid":l.filter(t=>paid.has(t.email)).length+"/"+l.length+" bayad"};
- const person=t=>`<div class="row"><b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}
+ const person=t=>`<div class="row"><b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}
  <button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
  const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
  <div>Total Units<b>15</b></div><div>Maximum Tenants<b>76</b></div><div>Expected Monthly Rent<b>₱${(76*RENT).toLocaleString()}</b></div><div>Due Date<b>26th</b></div></div>
  <p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b> (${n} tao)</p></section>`;
  if(unit){
   const l=of(unit);
-  app.innerHTML=`<button class="s" id="back">← Lahat ng unit</button><section><h2>Unit ${pad(unit)} (${l.length}/${CAP(unit)})</h2><input id="mo" type="month" value="${month}" aria-label="Buwan">${l.map(person).join("")||"<p class='m'>Wala pang nakalista.</p>"}</section>
+  app.innerHTML=`<button class="s" id="back">← Lahat ng unit</button><section><h2>Unit ${pad(unit)} (${l.length}/${CAP(unit)})</h2><input id="mo" type="month" value="${month}" aria-label="Buwan"><label class="m">Petsa ng bayad (bago pindutin ang Markahang bayad)<input id="pd" type="date" value="${TODAY}"></label>${l.map(person).join("")||"<p class='m'>Wala pang nakalista.</p>"}</section>
   <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="tp" type="email" placeholder="Email ng tenant"><label class="m">Simula ng singil<input id="since" type="month" value="${MONTH}"></label><button id="add">Idagdag</button></section>`;
   $("back").onclick=()=>{unit=0;run(()=>admin(month))};
   $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
@@ -126,11 +128,11 @@ async function admin(month=MONTH){
   app.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{unit=Number(b.dataset.u);run(()=>admin(month))});
  }
  app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>run(async()=>{const r=pend[b.dataset.ok];if(!confirm("Nakita mo na ba sa GCash mo ang Ref "+r.ref+"?"))return;
-  await store.set("payments",r.email+"_"+r.month,{email:r.email,month:r.month,amount:RENT,ref:r.ref});await admin(month)}));
+  await store.set("payments",r.email+"_"+r.month,{email:r.email,month:r.month,amount:RENT,ref:r.ref,date:r.date||""});await admin(month)}));
  app.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>run(async()=>{const r=pend[b.dataset.no];await store.set("refs",r.email+"_"+r.month,{...r,status:"rejected"});await admin(month)}));
  $("mo").onchange=e=>run(()=>admin(e.target.value||MONTH));
  app.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>run(async()=>{const p=b.dataset.pay,id=p+"_"+month;
-  paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT});await admin(month)}));
+  paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT,date:$("pd")?$("pd").value||TODAY:TODAY});await admin(month)}));
  app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
 }
 auth.onAuthStateChanged(u=>{if(!u){me=null;return login()}if(!u.emailVerified)return verify(u);me=u.email;run(home)});
