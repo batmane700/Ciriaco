@@ -116,7 +116,7 @@ async function shrink(file){
  return c.toDataURL("image/jpeg",0.7);
 }
 const tel=n=>{const d=String(n||"").replace(/[^\d+]/g,"");return d?`<a href="tel:${d}">📞 ${esc(n)}</a>`:"wala pa"};
-const CAP=u=>u<=7?4:6, UNITS=[...Array(15)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
+const CAP=u=>u<=7?4:6, UNITS=[...Array(16)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
 const GCASH="09178048231", GNAME="Gilbert C.";
 let filter="all", unit=0;
 async function admin(month=MONTH){
@@ -134,7 +134,7 @@ async function admin(month=MONTH){
  const person=t=>`<div class="row">${pic(photos.find(p=>p.email===t.email))}<b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}${card(t.email)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
  <button class="s" data-dep="${esc(t.email)}">${t.deposit?"Alisin ang deposito":"I-record ang deposito"}</button><button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
  const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
- <div>Total Units<b>15</b></div><div>Maximum Tenants<b>76</b></div><div>Expected Monthly Rent<b>₱${(76*RENT).toLocaleString()}</b></div><div>Bayaran hanggang<b>25th</b></div></div>
+ <div>Total Units<b>16</b></div><div>Maximum Tenants<b>82</b></div><div>Expected Monthly Rent<b>₱${(82*RENT).toLocaleString()}</b></div><div>Bayaran hanggang<b>25th</b></div></div>
  <p class="m">Singil: ${range(month)}</p><p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b> (${n} tao)</p></section>`;
  if(unit){
   const l=of(unit);
@@ -148,7 +148,7 @@ async function admin(month=MONTH){
    await store.set("tenants",p,{email:p,name,room:String(unit),since:$("since").value||MONTH});await admin(month)});
  }else{
   const show=UNITS.filter(u=>filter==="all"||(filter==="paid")===done(u)), lost=ts.filter(t=>!UNITS.includes(Number(t.room)));
-  app.innerHTML=top+queue+`<section><h2>Unit Payment Status</h2>${[["all","All 15"],["paid","Paid"],["unpaid","Unpaid"]].map(([k,v])=>`<button class="${filter===k?"":"s"}" data-f="${k}">${v}</button>`).join("")}
+  app.innerHTML=top+queue+`<section><h2>Unit Payment Status</h2>${[["all","All 16"],["paid","Paid"],["unpaid","Unpaid"]].map(([k,v])=>`<button class="${filter===k?"":"s"}" data-f="${k}">${v}</button>`).join("")}
   <div class="grid">${show.map(u=>`<button class="unit" data-u="${u}"><b>Unit ${pad(u)}</b><span>${CAP(u)} occupants</span><em>${label(u)}</em></button>`).join("")}</div></section>
   ${lost.length?`<section><h2>Walang unit</h2>${lost.map(person).join("")}</section>`:""}<section><h2>BDO account (tenants lang)</h2><input id="bdo" inputmode="numeric" placeholder="BDO account number"><input id="bdoname" placeholder="Account name"><button id="bsave">I-save ang BDO</button></section><section><h2>Reference record (${all.length})</h2><button id="csv">I-download ang backup</button>${[...all].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).map(p=>`<div class="row"><b>${esc((ts.find(t=>t.email===p.email)||{name:p.email}).name)}</b>: ${esc(p.month)}, ₱${Number(p.amount).toLocaleString()}<div class="m">${fmt(p.date)}, ${p.ref?"Ref "+esc(p.ref):"walang ref (manual)"}</div></div>`).join("")}</section>${out}`;
   bindOut();
