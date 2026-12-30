@@ -15,6 +15,7 @@ button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);p
 .ok{color:#17794a;font-weight:700}.no{color:#b3372b;font-weight:700}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats div{background:var(--bg);border-radius:12px;padding:12px;font-size:13px}.stats b{display:block;font-size:22px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.unit{background:var(--c);color:var(--t);border:1px solid var(--l);margin:0;padding:12px 4px}.unit span,.unit em{display:block;font-size:12px;font-style:normal;margin-top:6px}.unit em{background:var(--l);border-radius:20px;padding:3px}
+.pic{width:72px;height:72px;border-radius:50%;display:block;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -91,10 +92,12 @@ async function home(){
  if(!pays.some(p=>p.month===MONTH))due.push(MONTH);
  const waiting=refs.filter(r=>r.status==="pending"&&due.includes(r.month)), send=due.filter(m=>!waiting.some(r=>r.month===m)), bad=refs.find(r=>r.status==="rejected"&&send.includes(r.month));
  const gcash=!due.length?"":`<section><h2>Magbayad sa GCash</h2>${waiting.length?`<p><b>For verification:</b> ${waiting.map(r=>esc(r.month)).join(", ")}. Hintaying i-confirm ng admin.</p>`:""}${send.length?`<label class="m">Magkano ang babayaran mo? (pinakalumang utang muna)<select id="cnt">${send.map((_,i)=>`<option value="${i+1}" ${i+1===send.length?"selected":""}>₱${((i+1)*RENT).toLocaleString()} (${send.slice(0,i+1).join(", ")})</option>`).join("")}</select></label><p>Ipadala sa<br><b>${GNAME}</b></p><button class="s" type="button" data-copy="${GCASH}">📋 ${GCASH} (kopyahin at buksan ang GCash)</button>${bad?`<p class="no">Hindi na-confirm ang Ref ${esc(bad.ref)}. Tingnan at ipadala ulit.</p>`:""}<label class="m">Petsa ng bayad<input id="pdate" type="date" value="${TODAY}" max="${TODAY}"></label><input id="ref" inputmode="numeric" placeholder="GCash reference number" aria-label="Reference number"><button id="pay">Ipadala sa admin</button>`:""}</section>`;
- app.innerHTML=`<section><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
+ const mypic=await store.get("photos",me);
+ app.innerHTML=`<section>${pic(mypic)}<label class="m">Profile picture<input id="photo" type="file" accept="image/*"></label><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
  <p class="m">Singil: ${range(MONTH)}</p><p>Ngayong singil: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p>${debt(t,pays)}<p>Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</p></section>${gcash}
  <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}<div class="m">Binayaran: ${fmt(p.date)}</div></div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
  bindOut();
+ $("photo").onchange=e=>run(async()=>{const f=e.target.files[0];if(!f)return;await store.set("photos",me,{email:me,photo:await shrink(f)});await home()});
  if($("pay"))$("pay").onclick=()=>run(async()=>{const ref=$("ref").value.replace(/\s/g,"");
   if(!/^\d{8,20}$/.test(ref))return alert("Ilagay ang tamang reference number.");
   const date=$("pdate").value||TODAY;
@@ -102,6 +105,12 @@ async function home(){
   await home()});
 }
 
+const pic=p=>p&&String(p.photo).startsWith("data:image/jpeg;base64,")?`<img class="pic" alt="Profile picture" src="${esc(p.photo)}">`:"";
+async function shrink(file){
+ const img=await createImageBitmap(file), c=document.createElement("canvas"), side=Math.min(img.width,img.height);
+ c.width=c.height=200;c.getContext("2d").drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,200,200);
+ return c.toDataURL("image/jpeg",0.7);
+}
 const CAP=u=>u<=7?4:6, UNITS=[...Array(15)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
 const GCASH="09178048231", GNAME="Gilbert C.";
 let filter="all", unit=0;
@@ -114,7 +123,8 @@ async function admin(month=MONTH){
  const n=ts.filter(t=>paid.has(t.email)).length, of=u=>ts.filter(t=>Number(t.room)===u);
  const done=u=>of(u).length>0&&of(u).every(t=>paid.has(t.email));
  const label=u=>{const l=of(u);return !l.length?"Not recorded":done(u)&&l.length>=CAP(u)?"Paid":l.filter(t=>paid.has(t.email)).length+"/"+l.length+" bayad"};
- const person=t=>`<div class="row"><b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
+ const photos=await store.list("photos");
+ const person=t=>`<div class="row">${pic(photos.find(p=>p.email===t.email))}<b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
  <button class="s" data-dep="${esc(t.email)}">${t.deposit?"Alisin ang deposito":"I-record ang deposito"}</button><button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
  const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
  <div>Total Units<b>15</b></div><div>Maximum Tenants<b>76</b></div><div>Expected Monthly Rent<b>₱${(76*RENT).toLocaleString()}</b></div><div>Bayaran hanggang<b>25th</b></div></div>
