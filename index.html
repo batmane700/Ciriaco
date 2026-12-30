@@ -18,7 +18,7 @@ button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);p
 </style>
 </head>
 <body>
-<header><h1>Ciriaco Apartment</h1></header>
+<header><h1>Ciriaco Apartment</h1><button class="s" id="lang" type="button">English</button></header>
 <main id="app"></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -148,6 +148,21 @@ async function admin(month=MONTH){
 }
 app.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;
  navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent="Nakopya na! Kung hindi bumukas ang GCash, buksan ito at i-paste.";location.href="gcash://"}).catch(()=>alert("Kopyahin: "+b.dataset.copy))});
+let LANG="tl";try{LANG=localStorage.getItem("lang")||"tl"}catch(e){}
+const EN=[["Nakopya na! Kung hindi bumukas ang GCash, buksan ito at i-paste.", "Copied! If GCash did not open, open it and paste."], ["Kung may account ang email na ito, may darating na reset link.", "If this email has an account, a reset link will arrive."], ["Magkano ang babayaran mo? (pinakalumang utang muna)", "How much will you pay? (oldest balance first)"], ["Petsa ng bayad (bago pindutin ang Markahang bayad)", "Payment date (set before tapping Mark as paid)"], ["Kailangan ang pangalan at tamang email.", "Name and valid email are required."], ["Ilagay ang tamang reference number.", "Enter a valid reference number."], ["Babala: nagamit na ang ref na ito", "Warning: this ref was already used"], ["Ipadagdag sa admin ang email mo.", "Ask the admin to add your email."], ["Buksan ang link na ipinadala sa", "Open the link sent to"], ["Nakita mo na ba sa GCash mo ang", "Have you seen in your GCash the amount"], ["(kopyahin at buksan ang GCash)", "(copy and open GCash)"], ["Nakalista na ang email na ito.", "This email is already listed."], ["Hintaying i-confirm ng admin.", "Waiting for admin confirmation."], ["Ilagay ang tamang email at", "Enter a valid email and"], ["Wala ka pa sa tenant list", "You are not on the tenant list yet"], ["Nakalimutan ang password", "Forgot password"], ["Hindi na-confirm ang Ref", "Not confirmed: Ref"], ["Tingnan at ipadala ulit.", "Check it and send again."], ["Puno na ang unit na ito.", "This unit is full."], ["Password (6 o higit pa)", "Password (6 or more)"], ["password (6 o higit pa)", "password (6 or more)"], ["Ilagay muna ang email.", "Enter your email first."], ["Walang lampas na utang", "No overdue balance"], ["Tingnan din ang Spam.", "Check Spam too."], ["Wala pang nakalista.", "No one listed yet."], ["Hindi pa na-verify.", "Not verified yet."], ["Magdagdag ng tenant", "Add tenant"], ["I-verify ang email", "Verify your email"], ["Alisin ang tenant?", "Remove this tenant?"], ["Gumawa ng account", "Create account"], ["Magbayad sa GCash", "Pay with GCash"], ["Wala pang record.", "No records yet."], ["Ipadala sa admin", "Send to admin"], ["Bawiin ang bayad", "Undo payment"], ["Bayaran hanggang", "Pay by"], ["Simula ng singil", "Billing starts"], ["Na-verify ko na", "I have verified"], ["Naipadala ulit.", "Sent again."], ["Ngayong singil:", "Current bill:"], ["Markahang bayad", "Mark as paid"], ["Email ng tenant", "Tenant email"], ["Hindi pa bayad", "Not yet paid"], ["Petsa ng bayad", "Payment date"], ["Hindi natuloy", "Failed"], ["Mga nabayaran", "Payment history"], ["Lahat ng unit", "All units"], ["Ipadala ulit", "Send again"], ["walang petsa", "no date"], ["Walang unit", "No unit"], ["Mag-logout", "Log out"], ["Ipadala sa", "Send to"], ["Binayaran:", "Paid on:"], ["Nakolekta:", "Collected:"], ["Mag-login", "Log in"], ["Kopyahin:", "Copy:"], ["Bayad na", "Paid"], ["Kumusta,", "Hello,"], ["hanggang", "to"], ["Para sa:", "For:"], ["Kabuuan:", "Total:"], ["Pangalan", "Name"], ["Kuwarto", "Room"], ["Singil:", "Billing period:"], ["Idagdag", "Add"], ["Utang:", "Overdue:"], ["Petsa:", "Date:"], ["Alisin", "Remove"], [" tao)", " people)"]];
+const tr=t=>LANG!=="en"?t:EN.reduce((r,[a,b])=>r.split(a).join(b),String(t)).replace(/(\d+\/\d+) bayad/g,"$1 paid");
+function translate(n){
+ if(n.nodeType===3){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+ if(n.placeholder)n.placeholder=tr(n.placeholder);
+ n.childNodes.forEach(translate);
+}
+if(LANG==="en"){
+ new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(translate))).observe(app,{childList:true,subtree:true});
+ const a=window.alert.bind(window), c=window.confirm.bind(window);
+ window.alert=t=>a(tr(t));window.confirm=t=>c(tr(t));
+}
+$("lang").textContent=LANG==="en"?"Tagalog":"English";
+$("lang").onclick=()=>{try{localStorage.setItem("lang",LANG==="en"?"tl":"en")}catch(e){}location.reload()};
 auth.onAuthStateChanged(u=>{if(!u){me=null;return login()}if(!u.emailVerified)return verify(u);me=u.email;run(home)});
 </script>
 </body></html>
