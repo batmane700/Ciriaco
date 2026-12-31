@@ -17,6 +17,9 @@ button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);p
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.unit{background:var(--c);color:var(--t);border:1px solid var(--l);margin:0;padding:12px 4px}.unit span,.unit em{display:block;font-size:12px;font-style:normal;margin-top:6px}.unit em{background:var(--l);border-radius:20px;padding:3px}
 .pic{width:72px;height:72px;border-radius:50%;display:block;margin-bottom:6px}
 .bank{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-size:13px;border:2px solid var(--g);border-radius:8px;padding:4px 6px;margin-right:8px}
+.blink{display:inline-block;width:12px;height:12px;border-radius:50%;background:#e11d1d;box-shadow:0 0 8px #e11d1d;margin-right:6px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}}
 </style>
 </head>
 <body>
@@ -147,10 +150,11 @@ async function admin(month=MONTH){
  const n=ts.filter(t=>paid.has(t.email)).length, of=u=>ts.filter(t=>Number(t.room)===u);
  const done=u=>of(u).length>0&&of(u).every(t=>paid.has(t.email));
  const label=u=>{const l=of(u);return !l.length?"Not recorded":done(u)&&l.length>=CAP(u)?"Paid":l.filter(t=>paid.has(t.email)).length+"/"+l.length+" bayad"};
+ const may=t=>bal(all,t.email,MONTH)>0||owed(t,all).length>0, ilaw=x=>x?'<span class="blink" role="img" aria-label="May balance"></span>':"";
  const photos=await store.list("photos").catch(()=>[]);
  const infos=await store.list("info").catch(()=>[]);
  const card=e=>{const i=infos.find(x=>x.email===e)||{};return `<div class="m">Address: ${esc(i.address||"wala pa")}<br>Contact: ${tel(i.contact)}<br>Emergency: ${esc(i.ename||"")} ${tel(i.emergency)}</div>`};
- const person=t=>`<div class="row">${pic(photos.find(p=>p.email===t.email))}<b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">${paidAmt(all,t.email,month)?"Kulang pa "+peso(bal(all,t.email,month)):"Hindi pa bayad"}</span>`}${debt(t,all)}<label class="m">Magkano ang binigay?<input type="number" inputmode="numeric" min="1" data-amt></label><button data-give="${esc(t.email)}">Itala ang bayad</button>${card(t.email)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
+ const person=t=>`<div class="row">${pic(photos.find(p=>p.email===t.email))}${ilaw(may(t))}<b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">${paidAmt(all,t.email,month)?"Kulang pa "+peso(bal(all,t.email,month)):"Hindi pa bayad"}</span>`}${debt(t,all)}<label class="m">Magkano ang binigay?<input type="number" inputmode="numeric" min="1" data-amt></label><button data-give="${esc(t.email)}">Itala ang bayad</button>${card(t.email)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
  <button class="s" data-dep="${esc(t.email)}">${t.deposit?"Alisin ang deposito":"I-record ang deposito"}</button><button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
  const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
  <div>Total Units<b>16</b></div><div>Maximum Tenants<b>82</b></div><div>Expected Monthly Rent<b>₱${(82*RENT).toLocaleString()}</b></div><div>Bayaran hanggang<b>25th</b></div></div>
@@ -168,7 +172,7 @@ async function admin(month=MONTH){
  }else{
   const show=UNITS.filter(u=>filter==="all"||(filter==="paid")===done(u)), lost=ts.filter(t=>!UNITS.includes(Number(t.room)));
   app.innerHTML=top+queue+`<section><h2>Unit Payment Status</h2>${[["all","All 16"],["paid","Paid"],["unpaid","Unpaid"]].map(([k,v])=>`<button class="${filter===k?"":"s"}" data-f="${k}">${v}</button>`).join("")}
-  <div class="grid">${show.map(u=>`<button class="unit" data-u="${u}"><b>Unit ${pad(u)}</b><span>${CAP(u)} occupants</span><em>${label(u)}</em></button>`).join("")}</div></section>
+  <div class="grid">${show.map(u=>`<button class="unit" data-u="${u}"><b>${ilaw(of(u).some(may))}Unit ${pad(u)}</b><span>${CAP(u)} occupants</span><em>${label(u)}</em></button>`).join("")}</div></section>
   ${lost.length?`<section><h2>Walang unit</h2>${lost.map(person).join("")}</section>`:""}<section><h2>BDO account (tenants lang)</h2><input id="bdo" inputmode="numeric" placeholder="BDO account number"><input id="bdoname" placeholder="Account name"><button id="bsave">I-save ang BDO</button></section><section><h2>Reference record (${all.length})</h2><button id="csv">I-download ang backup</button>${[...all].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).map(p=>`<div class="row"><b>${esc((ts.find(t=>t.email===p.email)||{name:p.email}).name)}</b>: ${esc(p.month)}, ₱${Number(p.amount).toLocaleString()}<div class="m">${fmt(p.date)}, ${p.ref?"Ref "+esc(p.ref):p.via==="Cash"?"Cash":"walang ref (manual)"}</div></div>`).join("")}</section>${out}`;
   bindOut();
   store.get("config","bank").then(b=>{if(b){$("bdo").value=b.bdo;$("bdoname").value=b.name}}).catch(()=>{});
