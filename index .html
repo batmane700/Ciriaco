@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fil">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#133c36"><link rel="icon" href="icon-192.png">
+<title>Ciriaco Apartment</title>
+<style>
+:root{--g:#1d5a4c;--d:#133c36;--bg:#f4f7f6;--c:#fff;--t:#14211e;--m:#5d6b67;--l:#d8e2df}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--d);color:#fff;padding:28px 24px;border-radius:0 0 24px 24px}h1{margin:0 0 4px;font-size:28px}header p{margin:0;opacity:.85}
+main{max-width:520px;margin:auto;padding:16px}section{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:18px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:20px}input,select{width:100%;padding:13px;margin:5px 0;border:1px solid var(--l);border-radius:12px;font:inherit}
+button{background:var(--g);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:600 15px system-ui;margin:6px 6px 0 0}
+button.s{background:var(--l);color:var(--t)}.row{border-top:1px solid var(--l);padding:12px 0}.m{color:var(--m);font-size:14px}
+.ok{color:#17794a;font-weight:700}.no{color:#b3372b;font-weight:700}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stats div{background:var(--bg);border-radius:12px;padding:12px;font-size:13px}.stats b{display:block;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.unit{background:var(--c);color:var(--t);border:1px solid var(--l);margin:0;padding:12px 4px}.unit span,.unit em{display:block;font-size:12px;font-style:normal;margin-top:6px}.unit em{background:var(--l);border-radius:20px;padding:3px}
+.pic{width:72px;height:72px;border-radius:50%;display:block;margin-bottom:6px}
+.bank{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-size:13px;border:2px solid var(--g);border-radius:8px;padding:4px 6px;margin-right:8px}
+</style>
+</head>
+<body>
+<header><h1>Ciriaco Apartment</h1><button class="s" id="lang" type="button">English</button></header>
+<main id="app"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1) I-paste dito ang Firebase config mo
+const CONFIG={apiKey:"AIzaSyAhsudEtGF3X_a_FXRocWRZxgOAYE3MUGY",authDomain:"ciriaco-apartment-74cf6.firebaseapp.com",projectId:"ciriaco-apartment-74cf6",appId:"1:1077638345431:web:3c46aaeee58db68dd6f692"};
+// 2) Admin email. Dapat pareho sa firestore.rules
+const ADMIN="batmane700@gmail.com", RENT=2500;
+
+firebase.initializeApp(CONFIG);
+const auth=firebase.auth(), db=firebase.firestore();
+let me;
+const $=id=>document.getElementById(id), app=$("app");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const now=new Date(), pad2=n=>String(n).padStart(2,"0");
+const cyc=new Date(now.getFullYear(),now.getMonth()-(now.getDate()<26?1:0),1), MONTH=cyc.getFullYear()+"-"+pad2(cyc.getMonth()+1);
+const range=k=>{const [y,m]=k.split("-").map(Number),f=d=>d.toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"});return f(new Date(y,m-1,26))+" hanggang "+f(new Date(y,m,25))};
+const norm=v=>{v=v.trim().toLowerCase();return /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(v)?v:null};
+
+const store={
+ async get(c,id){return (await db.collection(c).doc(id).get()).data()},
+ async set(c,id,v){await db.collection(c).doc(id).set(v)},
+ async del(c,id){await db.collection(c).doc(id).delete()},
+ async list(c,email){let q=db.collection(c);if(email)q=q.where("email","==",email);return (await q.get()).docs.map(d=>d.data()).filter(x=>x.email)}
+};
+async function run(f){try{await f()}catch(e){alert("Hindi natuloy: "+e.message)}}
+
+function login(){
+ app.innerHTML=`<section><h2>Mag-login</h2>
+ <input id="em" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+ <input id="pw" type="password" placeholder="Password (6 o higit pa)" aria-label="Password">
+ <button id="in">Mag-login</button><button class="s" id="up">Gumawa ng account</button><button class="s" id="rs">Nakalimutan ang password</button></section>`;
+ const cred=()=>{const e=norm($("em").value),p=$("pw").value;if(!e||p.length<6)throw new Error("Ilagay ang tamang email at password (6 o higit pa).");return [e,p]};
+ $("in").onclick=()=>run(()=>auth.signInWithEmailAndPassword(...cred()));
+ $("up").onclick=()=>run(async()=>{const r=await auth.createUserWithEmailAndPassword(...cred());await r.user.sendEmailVerification()});
+ $("rs").onclick=()=>run(async()=>{const e=norm($("em").value);if(!e)throw new Error("Ilagay muna ang email.");
+  await auth.sendPasswordResetEmail(e);alert("Kung may account ang email na ito, may darating na reset link.")});
+}
+function verify(u){
+ app.innerHTML=`<section><h2>I-verify ang email</h2><p>Buksan ang link na ipinadala sa ${esc(u.email)}. Tingnan din ang Spam.</p>
+ <button id="done">Na-verify ko na</button><button class="s" id="again">Ipadala ulit</button><button class="s" id="out">Mag-logout</button></section>`;
+ $("done").onclick=()=>run(async()=>{await u.reload();if(!auth.currentUser.emailVerified)return alert("Hindi pa na-verify.");
+  await auth.currentUser.getIdToken(true);me=auth.currentUser.email;await home()});
+ $("again").onclick=()=>run(async()=>{await u.sendEmailVerification();alert("Naipadala ulit.")});
+ bindOut();
+}
+const out=`<button class="s" id="out">Mag-logout</button>`;
+function bindOut(){$("out").onclick=()=>auth.signOut()}
+function owed(t,pays){
+ const got=new Set(pays.filter(p=>p.email===t.email).map(p=>p.month)), list=[];
+ let [y,m]=(t.since||MONTH).split("-").map(Number);
+ for(;;){const k=y+"-"+pad2(m);if(k>=MONTH)break;if(!got.has(k))list.push(k);if(++m>12){m=1;y++}}
+ return list;
+}
+function debt(t,pays){
+ const list=owed(t,pays);
+ return list.length?`<p class="no">Utang: ₱${(list.length*RENT).toLocaleString()} (${list.join(", ")})</p>`:`<p class="ok">Walang lampas na utang</p>`;
+}
+const TODAY=now.getFullYear()+"-"+pad2(now.getMonth()+1)+"-"+pad2(now.getDate());
+const fmt=d=>d?esc(new Date(d+"T00:00").toLocaleDateString("en-PH",{month:"long",day:"numeric",year:"numeric"})):"walang petsa";
+const status=paid=>paid?`<span class="ok">Bayad na</span>`:`<span class="no">Hindi pa bayad</span>`;
+
+async function home(){
+ if(me===ADMIN)return admin();
+ const t=await store.get("tenants",me);
+ if(!t){app.innerHTML=`<section><h2>Wala ka pa sa tenant list</h2><p>Ipadagdag sa admin ang email mo.</p>${out}</section>`;return bindOut()}
+ const pays=(await store.list("payments",me)).sort((a,b)=>b.month.localeCompare(a.month));
+ const refs=await store.list("refs",me), due=owed(t,pays);
+ if(!pays.some(p=>p.month===MONTH))due.push(MONTH);
+ const waiting=refs.filter(r=>r.status==="pending"&&due.includes(r.month)), send=due.filter(m=>!waiting.some(r=>r.month===m)), bad=refs.find(r=>r.status==="rejected"&&send.includes(r.month));
+ const bank=await store.get("config","bank").catch(()=>null)||{};
+ const gcash=!due.length?"":`<section><h2>Paraan ng pagbabayad</h2>${waiting.length?`<p><b>For verification:</b> ${waiting.map(r=>esc(r.month)).join(", ")}. Hintaying i-confirm ng admin.</p>`:""}${send.length?`<label class="m">Magkano ang babayaran mo? (pinakalumang utang muna)<select id="cnt">${send.map((_,i)=>`<option value="${i+1}" ${i+1===send.length?"selected":""}>₱${((i+1)*RENT).toLocaleString()} (${send.slice(0,i+1).join(", ")})</option>`).join("")}</select></label><p>Ipadala sa<br></p><span class="bank">GCash</span><button class="s" type="button" data-copy="${GCASH}" data-open="gcash://">${GCASH} ⧉</button><br><span class="bank">Maya</span><button class="s" type="button" data-copy="${GCASH}">${GCASH} ⧉</button><br><span class="bank">BDO</span>${bank.bdo?`<button class="s" type="button" data-copy="${esc(bank.bdo)}">${esc(bank.bdo)} ⧉</button><p class="m">BDO account name: ${esc(bank.name)}</p>`:`<span class="m">Tanungin ang admin.</span>`}<label class="m">Saan ka nagbayad?<select id="via"><option>GCash</option><option>Maya</option><option>BDO</option><option>Cash</option></select></label>${bad?`<p class="no">${bad.via==="Cash"?"Hindi na-confirm ang cash payment.":"Hindi na-confirm ang Ref "+esc(bad.ref)+"."} Tingnan at ipadala ulit.</p>`:""}<label class="m">Petsa ng bayad<input id="pdate" type="date" value="${TODAY}" max="${TODAY}"></label><input id="ref" inputmode="numeric" placeholder="Reference number" aria-label="Reference number"><p class="m" id="cashnote" hidden>Iabot ang cash sa admin, saka pindutin ang Ipadala sa admin.</p><button id="pay">Ipadala sa admin</button>`:""}</section>`;
+ const mypic=await store.get("photos",me).catch(()=>null), my=(await store.list("info",me).catch(()=>[]))[0]||{};
+ app.innerHTML=`<section>${pic(mypic)}<label class="m">Profile picture<input id="photo" type="file" accept="image/*"></label><h2>Kumusta, ${esc(t.name)}</h2><p>Kuwarto ${esc(t.room)}</p>
+ <p class="m">Singil: ${range(MONTH)}</p><p>Ngayong singil: ₱${RENT.toLocaleString()} ${status(pays.some(p=>p.month===MONTH))}</p>${debt(t,pays)}<p>Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</p></section>${gcash}
+ <section><h2>Aking impormasyon</h2><input id="addr" placeholder="Address" maxlength="200" value="${esc(my.address||"")}"><input id="cn" type="tel" placeholder="Contact number" maxlength="20" value="${esc(my.contact||"")}"><input id="en" placeholder="Pangalan ng emergency contact" maxlength="80" value="${esc(my.ename||"")}"><input id="ec" type="tel" placeholder="Emergency contact number" maxlength="20" value="${esc(my.emergency||"")}"><button id="save">I-save</button></section>
+ <section><h2>Mga nabayaran</h2>${pays.map(p=>`<div class="row">${p.month}: ₱${p.amount.toLocaleString()}<div class="m">Binayaran: ${fmt(p.date)}<br>${p.ref?"Ref "+esc(p.ref):p.via==="Cash"?"Cash":"walang ref (manual)"}</div></div>`).join("")||"<p class='m'>Wala pang record.</p>"}${out}</section>`;
+ bindOut();
+ $("save").onclick=()=>run(async()=>{await store.set("info",me,{email:me,address:$("addr").value.trim(),contact:$("cn").value.trim(),ename:$("en").value.trim(),emergency:$("ec").value.trim()});alert("Na-save na.")});
+ $("photo").onchange=e=>run(async()=>{const f=e.target.files[0];if(!f)return;await store.set("photos",me,{email:me,photo:await shrink(f)});await home()});
+ if($("via"))$("via").onchange=()=>{const c=$("via").value==="Cash";$("ref").hidden=c;$("cashnote").hidden=!c};
+ if($("pay"))$("pay").onclick=()=>run(async()=>{const cash=$("via").value==="Cash", ref=cash?"":$("ref").value.replace(/\s/g,"");
+  if(!cash&&!/^\d{8,20}$/.test(ref))return alert("Ilagay ang tamang reference number.");
+  const date=$("pdate").value||TODAY;
+  for(const month of send.slice(0,Number($("cnt").value)))await store.set("refs",me+"_"+month,{email:me,month,ref,via:$("via").value,date,amount:RENT,status:"pending"});
+  await home()});
+}
+
+const pic=p=>p&&String(p.photo).startsWith("data:image/jpeg;base64,")?`<img class="pic" alt="Profile picture" src="${esc(p.photo)}">`:"";
+async function shrink(file){
+ const img=await createImageBitmap(file), c=document.createElement("canvas"), side=Math.min(img.width,img.height);
+ c.width=c.height=200;c.getContext("2d").drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,200,200);
+ return c.toDataURL("image/jpeg",0.7);
+}
+const tel=n=>{const d=String(n||"").replace(/[^\d+]/g,"");return d?`<a href="tel:${d}">📞 ${esc(n)}</a>`:"wala pa"};
+const CAP=u=>u<=7?4:6, UNITS=[...Array(16)].map((_,i)=>i+1), pad=u=>String(u).padStart(2,"0");
+const GCASH="09178048231", GNAME="Gilbert C.";
+let filter="all", unit=0;
+async function admin(month=MONTH){
+ const ts=await store.list("tenants"), paid=new Set((await store.list("payments")).filter(p=>p.month===month).map(p=>p.email));
+ const all=await store.list("payments"), used=new Set(all.map(p=>p.ref).filter(Boolean)), has=new Set(all.map(p=>p.email+"_"+p.month));
+ const pend=(await store.list("refs")).filter(r=>r.status==="pending"&&!has.has(r.email+"_"+r.month));
+ const groups=Object.values(pend.reduce((g,r)=>{(g[r.email+"|"+r.ref]=g[r.email+"|"+r.ref]||[]).push(r);return g},{}));
+ const queue=groups.length?`<section><h2>For verification (${groups.length})</h2>${groups.map((g,i)=>{const r=g[0],t=ts.find(x=>x.email===r.email)||{name:r.email,room:"?"};return `<div class="row"><b>${esc(t.name)}</b>, Unit ${esc(t.room)}<div>Para sa: ${g.map(x=>esc(x.month)).sort().join(", ")}<br>Kabuuan: <b>₱${(g.length*RENT).toLocaleString()}</b><br>Petsa: ${fmt(r.date)}<br>Paraan: <b>${esc(r.via||"GCash")}</b>${r.ref?"<br>Ref: <b>"+esc(r.ref)+"</b>":""}</div>${r.ref&&(used.has(r.ref)||groups.filter(x=>x[0].ref===r.ref).length>1)?`<div class="no">Babala: nagamit na ang ref na ito</div>`:""}<button data-ok="${i}">Confirm</button><button class="s" data-no="${i}">Reject</button></div>`}).join("")}</section>`:"";
+ const n=ts.filter(t=>paid.has(t.email)).length, of=u=>ts.filter(t=>Number(t.room)===u);
+ const done=u=>of(u).length>0&&of(u).every(t=>paid.has(t.email));
+ const label=u=>{const l=of(u);return !l.length?"Not recorded":done(u)&&l.length>=CAP(u)?"Paid":l.filter(t=>paid.has(t.email)).length+"/"+l.length+" bayad"};
+ const photos=await store.list("photos").catch(()=>[]);
+ const infos=await store.list("info").catch(()=>[]);
+ const card=e=>{const i=infos.find(x=>x.email===e)||{};return `<div class="m">Address: ${esc(i.address||"wala pa")}<br>Contact: ${tel(i.contact)}<br>Emergency: ${esc(i.ename||"")} ${tel(i.emergency)}</div>`};
+ const person=t=>`<div class="row">${pic(photos.find(p=>p.email===t.email))}<b>${esc(t.name)}</b><div class="m">${esc(t.email)}${unit?"":", unit: "+esc(t.room)}</div>${paid.has(t.email)?`<span class="ok">Bayad na</span> <span class="m">${fmt((all.find(p=>p.email===t.email&&p.month===month)||{}).date)}</span>`:`<span class="no">Hindi pa bayad</span>`}${debt(t,all)}${card(t.email)}<div class="m">Deposito: ${t.deposit?"₱"+Number(t.deposit).toLocaleString():"wala pa"}</div>
+ <button class="s" data-dep="${esc(t.email)}">${t.deposit?"Alisin ang deposito":"I-record ang deposito"}</button><button data-pay="${esc(t.email)}">${paid.has(t.email)?"Bawiin ang bayad":"Markahang bayad"}</button><button class="s" data-del="${esc(t.email)}">Alisin</button></div>`;
+ const top=`<section><input id="mo" type="month" value="${month}" aria-label="Buwan"><div class="stats">
+ <div>Total Units<b>16</b></div><div>Maximum Tenants<b>82</b></div><div>Expected Monthly Rent<b>₱${(82*RENT).toLocaleString()}</b></div><div>Bayaran hanggang<b>25th</b></div></div>
+ <p class="m">Singil: ${range(month)}</p><p>Nakolekta: <b>₱${(n*RENT).toLocaleString()}</b> (${n} tao)</p></section>`;
+ if(unit){
+  const l=of(unit);
+  app.innerHTML=`<button class="s" id="back">← Lahat ng unit</button><section><h2>Unit ${pad(unit)} (${l.length}/${CAP(unit)})</h2><input id="mo" type="month" value="${month}" aria-label="Buwan"><label class="m">Petsa ng bayad (bago pindutin ang Markahang bayad)<input id="pd" type="date" value="${TODAY}"></label>${l.map(person).join("")||"<p class='m'>Wala pang nakalista.</p>"}</section>
+  <section><h2>Magdagdag ng tenant</h2><input id="nm" placeholder="Pangalan"><input id="tp" type="email" placeholder="Email ng tenant"><label class="m">Simula ng singil<input id="since" type="month" value="${MONTH}"></label><button id="add">Idagdag</button></section>`;
+  $("back").onclick=()=>{unit=0;run(()=>admin(month))};
+  $("add").onclick=()=>run(async()=>{const p=norm($("tp").value),name=$("nm").value.trim();
+   if(!p||!name)return alert("Kailangan ang pangalan at tamang email.");
+   if(ts.some(t=>t.email===p))return alert("Nakalista na ang email na ito.");
+   if(l.length>=CAP(unit))return alert("Puno na ang unit na ito.");
+   await store.set("tenants",p,{email:p,name,room:String(unit),since:$("since").value||MONTH});await admin(month)});
+ }else{
+  const show=UNITS.filter(u=>filter==="all"||(filter==="paid")===done(u)), lost=ts.filter(t=>!UNITS.includes(Number(t.room)));
+  app.innerHTML=top+queue+`<section><h2>Unit Payment Status</h2>${[["all","All 16"],["paid","Paid"],["unpaid","Unpaid"]].map(([k,v])=>`<button class="${filter===k?"":"s"}" data-f="${k}">${v}</button>`).join("")}
+  <div class="grid">${show.map(u=>`<button class="unit" data-u="${u}"><b>Unit ${pad(u)}</b><span>${CAP(u)} occupants</span><em>${label(u)}</em></button>`).join("")}</div></section>
+  ${lost.length?`<section><h2>Walang unit</h2>${lost.map(person).join("")}</section>`:""}<section><h2>BDO account (tenants lang)</h2><input id="bdo" inputmode="numeric" placeholder="BDO account number"><input id="bdoname" placeholder="Account name"><button id="bsave">I-save ang BDO</button></section><section><h2>Reference record (${all.length})</h2><button id="csv">I-download ang backup</button>${[...all].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).map(p=>`<div class="row"><b>${esc((ts.find(t=>t.email===p.email)||{name:p.email}).name)}</b>: ${esc(p.month)}, ₱${Number(p.amount).toLocaleString()}<div class="m">${fmt(p.date)}, ${p.ref?"Ref "+esc(p.ref):p.via==="Cash"?"Cash":"walang ref (manual)"}</div></div>`).join("")}</section>${out}`;
+  bindOut();
+  store.get("config","bank").then(b=>{if(b){$("bdo").value=b.bdo;$("bdoname").value=b.name}}).catch(()=>{});
+  $("bsave").onclick=()=>run(async()=>{await store.set("config","bank",{bdo:$("bdo").value.trim(),name:$("bdoname").value.trim()});alert("Na-save na.")});
+  $("csv").onclick=()=>{const q=v=>{let x=String(v??"");if(/^[=+\-@]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
+   const rows=[["Pangalan","Email","Unit","Buwan","Halaga","Petsa","Reference"],...all.map(p=>{const t=ts.find(t=>t.email===p.email)||{};return [t.name,p.email,t.room,p.month,p.amount,p.date,p.ref?"Ref "+p.ref:p.via||""]})];
+   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}));a.download="ciriaco-backup-"+TODAY+".csv";a.click()};
+  app.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;run(()=>admin(month))});
+  app.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{unit=Number(b.dataset.u);run(()=>admin(month))});
+ }
+ app.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>run(async()=>{const g=groups[b.dataset.ok];const amt="₱"+(g.length*RENT).toLocaleString();
+  if(!confirm(g[0].via==="Cash"?"Natanggap mo na ba ang cash na "+amt+"?":"Nakita mo na ba sa "+(g[0].via||"GCash")+" mo ang "+amt+", Ref "+g[0].ref+"?"))return;
+  for(const r of g)await store.set("payments",r.email+"_"+r.month,{email:r.email,month:r.month,amount:RENT,ref:r.ref,via:r.via||"GCash",date:r.date||""});await admin(month)}));
+ app.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>run(async()=>{for(const r of groups[b.dataset.no])await store.set("refs",r.email+"_"+r.month,{...r,status:"rejected"});await admin(month)}));
+ $("mo").onchange=e=>run(()=>admin(e.target.value||MONTH));
+ app.querySelectorAll("[data-pay]").forEach(b=>b.onclick=()=>run(async()=>{const p=b.dataset.pay,id=p+"_"+month;
+  paid.has(p)?await store.del("payments",id):await store.set("payments",id,{email:p,month,amount:RENT,date:$("pd")?$("pd").value||TODAY:TODAY});await admin(month)}));
+ app.querySelectorAll("[data-dep]").forEach(b=>b.onclick=()=>run(async()=>{const t=ts.find(x=>x.email===b.dataset.dep);
+  if(!confirm(t.deposit?"Alisin ang record ng deposito?":"I-record ang ₱2,500 na deposito?"))return;
+  await store.set("tenants",t.email,{...t,deposit:t.deposit?0:RENT});await admin(month)}));
+ app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>run(async()=>{if(!confirm("Alisin ang tenant?"))return;await store.del("tenants",b.dataset.del);await admin(month)}));
+}
+app.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;
+ navigator.clipboard.writeText(b.dataset.copy).then(()=>{const old=b.textContent;b.textContent="Nakopya na!";setTimeout(()=>b.textContent=old,1500);if(b.dataset.open)location.href=b.dataset.open}).catch(()=>alert("Kopyahin: "+b.dataset.copy))});
+let LANG="tl";try{LANG=localStorage.getItem("lang")||"tl"}catch(e){}
+const EN=[["Hindi na-confirm ang cash payment.", "Cash payment not confirmed."], ["Iabot ang cash sa admin, saka pindutin ang Ipadala sa admin.", "Hand the cash to the admin, then tap Send to admin."], ["Natanggap mo na ba ang cash na", "Have you received the cash amount"], ["BDO account (tenants lang)", "BDO account (tenants only)"], ["I-save ang BDO", "Save BDO"], ["Tanungin ang admin.", "Ask the admin."], ["Paraan ng pagbabayad", "Payment options"], ["Saan ka nagbayad?", "Where did you pay?"], ["Paraan:", "Method:"], ["Nakopya na!", "Copied!"], ["I-download ang backup", "Download backup"], ["walang ref (manual)", "no ref (manual)"], ["Pangalan ng emergency contact", "Emergency contact name"], ["Aking impormasyon", "My information"], ["Na-save na.", "Saved."], ["I-save", "Save"], ["Alisin ang record ng deposito?", "Remove the deposit record?"], ["I-record ang ₱2,500 na deposito?", "Record the ₱2,500 deposit?"], ["Alisin ang deposito", "Remove deposit"], ["I-record ang deposito", "Record deposit"], ["Deposito:", "Deposit:"], ["wala pa", "none yet"], ["Nakopya na! Kung hindi bumukas ang GCash, buksan ito at i-paste.", "Copied! If GCash did not open, open it and paste."], ["Kung may account ang email na ito, may darating na reset link.", "If this email has an account, a reset link will arrive."], ["Magkano ang babayaran mo? (pinakalumang utang muna)", "How much will you pay? (oldest balance first)"], ["Petsa ng bayad (bago pindutin ang Markahang bayad)", "Payment date (set before tapping Mark as paid)"], ["Kailangan ang pangalan at tamang email.", "Name and valid email are required."], ["Ilagay ang tamang reference number.", "Enter a valid reference number."], ["Babala: nagamit na ang ref na ito", "Warning: this ref was already used"], ["Ipadagdag sa admin ang email mo.", "Ask the admin to add your email."], ["Buksan ang link na ipinadala sa", "Open the link sent to"], ["Nakita mo na ba sa GCash mo ang", "Have you seen in your GCash the amount"], ["(kopyahin at buksan ang GCash)", "(copy and open GCash)"], ["Nakalista na ang email na ito.", "This email is already listed."], ["Hintaying i-confirm ng admin.", "Waiting for admin confirmation."], ["Ilagay ang tamang email at", "Enter a valid email and"], ["Wala ka pa sa tenant list", "You are not on the tenant list yet"], ["Nakalimutan ang password", "Forgot password"], ["Hindi na-confirm ang Ref", "Not confirmed: Ref"], ["Tingnan at ipadala ulit.", "Check it and send again."], ["Puno na ang unit na ito.", "This unit is full."], ["Password (6 o higit pa)", "Password (6 or more)"], ["password (6 o higit pa)", "password (6 or more)"], ["Ilagay muna ang email.", "Enter your email first."], ["Walang lampas na utang", "No overdue balance"], ["Tingnan din ang Spam.", "Check Spam too."], ["Wala pang nakalista.", "No one listed yet."], ["Hindi pa na-verify.", "Not verified yet."], ["Magdagdag ng tenant", "Add tenant"], ["I-verify ang email", "Verify your email"], ["Alisin ang tenant?", "Remove this tenant?"], ["Gumawa ng account", "Create account"], ["Magbayad sa GCash", "Pay with GCash"], ["Wala pang record.", "No records yet."], ["Ipadala sa admin", "Send to admin"], ["Bawiin ang bayad", "Undo payment"], ["Bayaran hanggang", "Pay by"], ["Simula ng singil", "Billing starts"], ["Na-verify ko na", "I have verified"], ["Naipadala ulit.", "Sent again."], ["Ngayong singil:", "Current bill:"], ["Markahang bayad", "Mark as paid"], ["Email ng tenant", "Tenant email"], ["Hindi pa bayad", "Not yet paid"], ["Petsa ng bayad", "Payment date"], ["Hindi natuloy", "Failed"], ["Mga nabayaran", "Payment history"], ["Lahat ng unit", "All units"], ["Ipadala ulit", "Send again"], ["walang petsa", "no date"], ["Walang unit", "No unit"], ["Mag-logout", "Log out"], ["Ipadala sa", "Send to"], ["Binayaran:", "Paid on:"], ["Nakolekta:", "Collected:"], ["Mag-login", "Log in"], ["Kopyahin:", "Copy:"], ["Bayad na", "Paid"], ["Kumusta,", "Hello,"], ["hanggang", "to"], ["Para sa:", "For:"], ["Kabuuan:", "Total:"], ["Pangalan", "Name"], ["Kuwarto", "Room"], ["Singil:", "Billing period:"], ["Idagdag", "Add"], ["Utang:", "Overdue:"], ["Petsa:", "Date:"], ["Alisin", "Remove"], [" tao)", " people)"]];
+const tr=t=>LANG!=="en"?t:EN.reduce((r,[a,b])=>r.split(a).join(b),String(t)).replace(/(\d+\/\d+) bayad/g,"$1 paid");
+function translate(n){
+ if(n.nodeType===3){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+ if(n.placeholder)n.placeholder=tr(n.placeholder);
+ n.childNodes.forEach(translate);
+}
+if(LANG==="en"){
+ new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(translate))).observe(app,{childList:true,subtree:true});
+ const a=window.alert.bind(window), c=window.confirm.bind(window);
+ window.alert=t=>a(tr(t));window.confirm=t=>c(tr(t));
+}
+$("lang").textContent=LANG==="en"?"Tagalog":"English";
+$("lang").onclick=()=>{try{localStorage.setItem("lang",LANG==="en"?"tl":"en")}catch(e){}location.reload()};
+auth.onAuthStateChanged(u=>{if(!u){me=null;return login()}if(!u.emailVerified)return verify(u);me=u.email;run(home)});
+</script>
+</body></html>
